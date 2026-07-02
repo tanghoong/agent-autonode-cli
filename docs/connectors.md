@@ -140,3 +140,39 @@ Writes to a file.
 ```
 
 Result: `{ output: <file path> }`
+
+## notify.slack
+
+Posts a message to a Slack [incoming webhook](https://api.slack.com/messaging/webhooks).
+
+```yaml
+- id: alert
+  type: notify.slack
+  with:
+    webhookUrl: "{{ secrets.SLACK_WEBHOOK }}"
+    text: "Deploy finished ✅"
+    blocks: []          # optional Block Kit blocks for rich formatting
+    timeout: 10000       # optional, default 10s
+```
+
+Result: `{ status, output: <raw response body> }`. Throws on a non-2xx response,
+a network error, or a timeout — with the response body included in the error
+so misconfigured webhooks are easy to diagnose.
+
+## notify.discord
+
+Posts a message to a Discord [incoming webhook](https://discord.com/developers/docs/resources/webhook#execute-webhook).
+
+```yaml
+- id: alert
+  type: notify.discord
+  with:
+    webhookUrl: "{{ secrets.DISCORD_WEBHOOK }}"
+    content: "Deploy finished ✅"
+    embeds: []           # optional embed objects for rich formatting
+    timeout: 10000        # optional, default 10s
+```
+
+Result: `{ status, output: <raw response body> }` (Discord returns `204 No
+Content` on success, so `output` is often an empty string). Throws on a non-2xx
+response, a network error, or a timeout.

@@ -13,6 +13,8 @@ describe('buildRegistry', () => {
         'file.write',
         'http.request',
         'log',
+        'notify.discord',
+        'notify.slack',
         'transform.json',
       ].sort()
     );

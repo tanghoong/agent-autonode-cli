@@ -7,6 +7,8 @@ import { transformJson } from './transform-json';
 import { agentPrompt } from './agent-prompt';
 import { fileRead } from './file-read';
 import { fileWrite } from './file-write';
+import { notifySlack } from './notify-slack';
+import { notifyDiscord } from './notify-discord';
 
 export { httpRequest } from './http-request';
 export { logConnector } from './log';
@@ -15,6 +17,8 @@ export { transformJson } from './transform-json';
 export { agentPrompt } from './agent-prompt';
 export { fileRead } from './file-read';
 export { fileWrite } from './file-write';
+export { notifySlack } from './notify-slack';
+export { notifyDiscord } from './notify-discord';
 
 export function createDefaultRegistry(): ConnectorRegistry {
   const registry = new Map<string, ConnectorFn>();
@@ -25,5 +29,7 @@ export function createDefaultRegistry(): ConnectorRegistry {
   registry.set(ConnectorType.AgentPrompt, agentPrompt);
   registry.set(ConnectorType.FileRead, fileRead);
   registry.set(ConnectorType.FileWrite, fileWrite);
+  registry.set(ConnectorType.NotifySlack, notifySlack);
+  registry.set(ConnectorType.NotifyDiscord, notifyDiscord);
   return registry;
 }
