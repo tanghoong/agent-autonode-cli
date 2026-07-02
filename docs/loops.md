@@ -40,20 +40,33 @@ safe comparison (`<left> <op> <right>` with `=== !== == != >= <= > <`).
 
 ## Semantics
 
-- **Sequential, and stateful across iterations.** Unlike `parallel`/`forEach`,
+- **Sequential, and stateful *within* the loop.** Unlike `parallel`/`forEach`,
   each iteration sees the **accumulated results of every prior iteration** —
-  `{{ steps.check.body }}` inside iteration 3 reflects the *third* call, and
-  later steps outside the loop see the *last* iteration's values. This is the
-  whole point of a loop (polling needs to see whether the last check changed
-  anything).
+  inside the loop body, `{{ steps.check.body }}` on iteration 3 reflects the
+  *third* call, and a later sub-step in the *same* iteration sees an *earlier*
+  sub-step's output from that iteration. This is the whole point of a loop
+  (polling needs to see whether the last check changed anything).
 - **`while` is pre-test, `until` is post-test** — the classic distinction. Pick
   `until` when you always want to try at least once (the common polling
   shape); pick `while` when the very first check might already say "don't
   bother."
-- **Result shape.** The loop is one logical step. Its result is an **array of
-  per-iteration output maps** (keyed by sub-step id), available as
-  `{{ steps.<loopId>.output }}` — e.g. `steps.poll.output.length` tells you how
-  many iterations ran.
+- **Result shape — and sub-steps do *not* leak outside the loop.** The loop is
+  one logical step; steps *after* it only ever see `{{ steps.<loopId> }}`, not
+  the sub-step ids inside it (`{{ steps.check }}` is empty outside the loop,
+  same as with `forEach`). The loop's result is an **array of per-iteration
+  output maps** (keyed by sub-step id): `{{ steps.poll.output.length }}` tells
+  you how many iterations ran. `{{ }}` interpolation doesn't support array
+  indexing (`output[0]` doesn't work — see the pitfall below), so if a later
+  step needs data from a specific iteration (typically the last one), pull it
+  out with `transform.json`'s JSONPath instead:
+  ```yaml
+  - id: last_check
+    type: transform.json
+    with:
+      input: "{{ steps.poll.output }}"
+      expression: "$[-1].check.body"   # negative index = from the end
+  # steps.last_check.output -> the final iteration's `check` result, as an array
+  ```
 - **No cancellation mid-iteration.** Each iteration's sub-steps run to
   completion before the loop condition is re-checked; there's no way to abort
   partway through an iteration.
@@ -64,6 +77,24 @@ safe comparison (`<left> <op> <right>` with `=== !== == != >= <= > <`).
 - **Step records.** The loop is recorded as a single step run; its per-iteration
   sub-steps are executed but not individually persisted (same convention as
   `forEach`).
+
+## Gotchas
+
+Two mistakes are easy to make when writing a loop condition — both silently
+produce a falsy/empty comparison rather than an error, so they're worth
+knowing up front:
+
+- **No array indexing in `{{ }}`.** `{{ steps.poll.output[0].c }}` does not
+  work — the interpolation path resolver only does plain property access.
+  `.length` works (it's a normal property), but `[0]` does not. Use
+  `transform.json`'s JSONPath `expression` (see above) to pull a specific
+  element out of an array instead.
+- **`http.request`'s result has no `output` field.** It's
+  `{ status, body, headers }`. `{{ steps.check.output.ready }}` is always
+  empty; `{{ steps.check.body.ready }}` is what you want. (Connectors that
+  *do* have `output` — `db.sqlite`, `transform.json`, `log`, etc. — are the
+  exception, not the rule; check `docs/connectors.md` for each connector's
+  actual result shape.)
 
 ## Example: polling a job to completion
 
