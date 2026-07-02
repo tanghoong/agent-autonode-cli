@@ -61,7 +61,7 @@
 |---|---|
 | **Workflow Engine** | YAML parsing, `{{ }}` template interpolation, sequential + [parallel](docs/parallel.md) execution, [`forEach`](docs/foreach.md) loops, per-step retry, timeout & `condition` |
 | **Triggers** | `schedule.trigger` (cron), `webhook.trigger` (HTTP endpoint), manual `run` |
-| **Connectors (7)** | `http.request`, `log`, `condition`, `transform.json`, `agent.prompt`, `file.read`, `file.write` |
+| **Connectors (9)** | `http.request`, `log`, `condition`, `transform.json`, `agent.prompt`, `file.read`, `file.write`, `notify.slack`, `notify.discord` |
 | **LLM / AI** | OpenAI-compatible API, text & JSON output modes, AI workflow generation from natural language |
 | **CLI Commands (9)** | `init`, `run`, `validate`, `logs`, `secrets`, `webhook`, `schedule`, `ai`, `plugins` |
 | **Configuration** | `autonode.config.json` (project config, discovered by walking up from the cwd) — see [docs/configuration.md](docs/configuration.md) |
@@ -83,7 +83,7 @@ autonode/
 └── packages/
     ├── shared/            # Common types, Zod schemas, logger
     ├── engine/            # YAML parser, validator, executor, interpolation
-    ├── connectors/        # 7 built-in step connectors
+    ├── connectors/        # built-in step connectors
     ├── storage/           # SQLite persistence (better-sqlite3)
     └── agent/             # LLM provider client (OpenAI-compatible)
 ```
@@ -391,11 +391,11 @@ agent-autonode-cli/
 ├── apps/
 │   └── cli/                   # @autonode/cli — CLI entry point
 │       └── src/commands/      # init, run, validate, logs, secrets,
-│                              #   webhook, schedule, ai
+│                              #   webhook, schedule, ai, plugins
 ├── packages/
 │   ├── shared/                # @autonode/shared — types & schemas (Zod)
 │   ├── engine/                # @autonode/engine — parser, executor, interpolation
-│   ├── connectors/            # @autonode/connectors — 7 built-in connectors
+│   ├── connectors/            # @autonode/connectors — built-in connectors
 │   ├── storage/               # @autonode/storage — SQLite run/step persistence
 │   └── agent/                 # @autonode/agent — LLM client
 ├── examples/                  # example workflow YAML files
@@ -451,12 +451,16 @@ v0.3 is complete. See [`docs/v0.3-scope.md`](docs/v0.3-scope.md) for the scope a
 ### 🌐 v0.4 — Integrations & UX
 
 - [x] `forEach` loops — run a sub-pipeline per item of a runtime array, with bounded concurrency ([docs](docs/foreach.md))
+- [x] Slack / Discord notification connectors ([docs](docs/connectors.md#notifyslack)) — email deferred (needs an SMTP/provider decision)
 - [ ] Database connectors: PostgreSQL, MySQL, MongoDB
 - [ ] Cloud provider steps: AWS S3, GCP Storage, Azure Blob
-- [ ] Slack / Discord / email notification connectors
+- [ ] `while` / `until` loops
+- [ ] `needs:` DAG execution
 - [ ] Web UI for workflow management and live run monitoring
 - [ ] Workflow visualisation (DAG view)
 - [ ] OpenTelemetry tracing and performance metrics
+
+See [`docs/v0.4-scope.md`](docs/v0.4-scope.md) for the full v0.4 scope and plan.
 
 ### 🏢 v1.0 — Production-Ready
 

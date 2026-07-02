@@ -6,6 +6,8 @@ export enum ConnectorType {
   AgentPrompt = 'agent.prompt',
   FileRead = 'file.read',
   FileWrite = 'file.write',
+  NotifySlack = 'notify.slack',
+  NotifyDiscord = 'notify.discord',
   WebhookTrigger = 'webhook.trigger',
   ScheduleTrigger = 'schedule.trigger',
 }

@@ -1,8 +1,8 @@
 # Morning briefing — gather several sources in parallel every weekday at 08:00,
-# distill them with an LLM, and post the result to a chat webhook.
+# distill them with an LLM, and post the result to Slack.
 #
 # Demonstrates: schedule.trigger (cron), parallel step groups, transform.json
-# JSONPath expressions, agent.prompt, and posting to any HTTP endpoint.
+# JSONPath expressions, agent.prompt, and the notify.slack connector.
 #
 # Secrets used (set with `autonode secrets set <KEY> <value>`):
 #   OPENAI_API_KEY  — for the agent.prompt step
@@ -57,14 +57,12 @@ steps:
       output:
         format: text
 
-  # Post the briefing to a chat webhook (Slack-compatible payload).
+  # Post the briefing to Slack.
   - id: post
-    type: http.request
+    type: notify.slack
     retry:
       attempts: 3
       delay: 5000
     with:
-      method: POST
-      url: "{{ secrets.SLACK_WEBHOOK }}"
-      body:
-        text: "*Morning briefing*\n{{ steps.brief.output }}"
+      webhookUrl: "{{ secrets.SLACK_WEBHOOK }}"
+      text: "*Morning briefing*\n{{ steps.brief.output }}"
