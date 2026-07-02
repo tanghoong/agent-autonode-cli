@@ -9,6 +9,7 @@ import { fileRead } from './file-read';
 import { fileWrite } from './file-write';
 import { notifySlack } from './notify-slack';
 import { notifyDiscord } from './notify-discord';
+import { dbSqlite } from './db-sqlite';
 
 export { httpRequest } from './http-request';
 export { logConnector } from './log';
@@ -19,6 +20,7 @@ export { fileRead } from './file-read';
 export { fileWrite } from './file-write';
 export { notifySlack } from './notify-slack';
 export { notifyDiscord } from './notify-discord';
+export { dbSqlite } from './db-sqlite';
 
 export function createDefaultRegistry(): ConnectorRegistry {
   const registry = new Map<string, ConnectorFn>();
@@ -31,5 +33,6 @@ export function createDefaultRegistry(): ConnectorRegistry {
   registry.set(ConnectorType.FileWrite, fileWrite);
   registry.set(ConnectorType.NotifySlack, notifySlack);
   registry.set(ConnectorType.NotifyDiscord, notifyDiscord);
+  registry.set(ConnectorType.DbSqlite, dbSqlite);
   return registry;
 }

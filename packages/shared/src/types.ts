@@ -8,6 +8,7 @@ export enum ConnectorType {
   FileWrite = 'file.write',
   NotifySlack = 'notify.slack',
   NotifyDiscord = 'notify.discord',
+  DbSqlite = 'db.sqlite',
   WebhookTrigger = 'webhook.trigger',
   ScheduleTrigger = 'schedule.trigger',
 }

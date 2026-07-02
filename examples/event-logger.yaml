@@ -1,0 +1,50 @@
+# Event logger — record incoming webhook events to a local SQLite database,
+# then read back a running count for the event type just received.
+#
+# Demonstrates: webhook.trigger, the db.sqlite connector (parameterized
+# INSERT + SELECT against a local file, no external database required), and
+# reading back a value to use in a later step.
+name: event-logger
+
+trigger:
+  type: webhook.trigger
+
+steps:
+  # Idempotent — safe to run on every invocation.
+  - id: ensure_table
+    type: db.sqlite
+    with:
+      path: "data/events.db"
+      query: |
+        CREATE TABLE IF NOT EXISTS events (
+          id INTEGER PRIMARY KEY,
+          type TEXT NOT NULL,
+          message TEXT,
+          received_at TEXT
+        )
+
+  # Always use `params` for values from the trigger — never string-interpolate
+  # untrusted input directly into `query`. Each param must be a scalar (string/
+  # number/null); a whole object like `{{ trigger.body }}` is not a valid SQL
+  # value — bind individual fields instead.
+  - id: record_event
+    type: db.sqlite
+    with:
+      path: "data/events.db"
+      query: "INSERT INTO events (type, message, received_at) VALUES (?, ?, datetime('now'))"
+      params:
+        - "{{ trigger.body.type }}"
+        - "{{ trigger.body.message }}"
+
+  - id: count_by_type
+    type: db.sqlite
+    with:
+      path: "data/events.db"
+      query: "SELECT COUNT(*) AS total FROM events WHERE type = ?"
+      params:
+        - "{{ trigger.body.type }}"
+
+  - id: log_summary
+    type: log
+    with:
+      message: "Recorded '{{ trigger.body.type }}' event — {{ steps.count_by_type.output }} total so far"
