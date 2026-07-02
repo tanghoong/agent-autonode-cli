@@ -9,6 +9,7 @@ describe('buildRegistry', () => {
       [
         'agent.prompt',
         'condition',
+        'db.sqlite',
         'file.read',
         'file.write',
         'http.request',

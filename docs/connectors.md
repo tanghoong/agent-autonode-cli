@@ -176,3 +176,45 @@ Posts a message to a Discord [incoming webhook](https://discord.com/developers/d
 Result: `{ status, output: <raw response body> }` (Discord returns `204 No
 Content` on success, so `output` is often an empty string). Throws on a non-2xx
 response, a network error, or a timeout.
+
+## db.sqlite
+
+Runs a single SQL statement against a local SQLite database file (or an
+in-memory database), via [`better-sqlite3`](https://github.com/WiseLibs/better-sqlite3)
+— already a dependency of this project, so this connector adds no new package.
+
+```yaml
+- id: log_event
+  type: db.sqlite
+  with:
+    path: "data/app.db"
+    query: "INSERT INTO events (name, ts) VALUES (?, ?)"
+    params: ["deploy_started", "{{ trigger.body.timestamp }}"]
+
+- id: read_events
+  type: db.sqlite
+  with:
+    path: "data/app.db"
+    query: "SELECT * FROM events WHERE name = ?"
+    params: ["deploy_started"]
+```
+
+| Field | Required | Description |
+|---|---|---|
+| `path` | yes | Path to a `.db` file, relative to the working directory (same restriction as `file.read`/`file.write` — absolute paths and `..` are rejected), or the literal string `:memory:`. Missing parent directories are created automatically. |
+| `query` | yes | A single SQL statement. |
+| `params` | no | Positional values bound to `?` placeholders. **Always use `params` for values — never interpolate untrusted input directly into `query`**, the same rule as building any SQL string. |
+
+Result shape depends on the statement: a `SELECT`-like query returns
+`{ output: <rows> }` (an array); `INSERT`/`UPDATE`/`DELETE`/DDL return
+`{ output: { changes, lastInsertRowid } }`.
+
+> Each call opens a **fresh connection** and closes it before returning — this
+> is a one-shot step, not a pooled/long-lived connection. For `:memory:`, that
+> means state does **not** persist between steps or between `forEach`
+> iterations; use a real file path (even in a temp directory) if you need data
+> to survive across steps.
+>
+> This connector is for **local, embedded** SQLite files. A connector for
+> networked databases (PostgreSQL, MySQL, …) is scoped separately — see
+> `docs/v0.4-scope.md`.
