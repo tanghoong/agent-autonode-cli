@@ -79,7 +79,7 @@ Autonode is a **pnpm monorepo** composed of focused packages:
 ```
 autonode/
 ├── apps/
-│   └── cli/               # Commander.js CLI — 8 commands
+│   └── cli/               # Commander.js CLI — 9 commands
 └── packages/
     ├── shared/            # Common types, Zod schemas, logger
     ├── engine/            # YAML parser, validator, executor, interpolation
@@ -162,15 +162,16 @@ autonode logs
 | Command | Description |
 |---|---|
 | `autonode init [--name <n>] [--dir <d>]` | Scaffold a new project with an example workflow |
-| `autonode run <workflow> [--dry-run] [--db <path>]` | Execute a workflow file |
+| `autonode run <workflow> [--dry-run] [--db <path>] [--no-plugins]` | Execute a workflow file |
 | `autonode validate <workflow>` | Validate YAML syntax and schema |
 | `autonode logs [--run <id>]` | List all runs or view a specific run's step details |
 | `autonode secrets set <key> <value>` | Store a secret |
 | `autonode secrets list` | List stored secret keys |
 | `autonode secrets remove <key>` | Delete a secret |
-| `autonode webhook start [--port <p>]` | Start an HTTP webhook server |
-| `autonode schedule start [--dir <d>]` | Start the cron scheduler for all workflows in a directory |
+| `autonode webhook start [--port <p>] [--no-plugins]` | Start an HTTP webhook server |
+| `autonode schedule start [--dir <d>] [--no-plugins]` | Start the cron scheduler for all workflows in a directory |
 | `autonode ai "<prompt>" [--output <file>] [--model <m>]` | Generate a workflow YAML from natural language |
+| `autonode plugins list` | List built-in connectors and configured plugins ([docs](docs/plugins.md)) |
 
 ### Webhook server endpoints
 
@@ -272,7 +273,7 @@ with:
 ---
 
 ### `transform.json`
-Transforms JSON data using a template mapping.
+Transforms JSON data using a template mapping, or a JSONPath `expression`.
 
 ```yaml
 type: transform.json
@@ -281,8 +282,9 @@ with:
   template:
     name: "$.user.name"
     email: "$.user.email"
+  # or: expression: "$.items[?(@.active==true)].name"  — see docs/connectors.md
 ```
-**Result:** `{ output: <transformed object> }`
+**Result:** `{ output: <transformed object> }` (template) or `{ output: <array of matches> }` (expression)
 
 ---
 
@@ -326,6 +328,48 @@ with:
   append: false
 ```
 **Result:** `{ output: <file path> }`
+
+---
+
+### `notify.slack`
+Posts a message to a Slack incoming webhook.
+
+```yaml
+type: notify.slack
+with:
+  webhookUrl: "{{ secrets.SLACK_WEBHOOK }}"
+  text: "Deploy finished ✅"
+  blocks: []   # optional Block Kit blocks for rich formatting
+```
+**Result:** `{ status, output: <raw response body> }`
+
+---
+
+### `notify.discord`
+Posts a message to a Discord incoming webhook.
+
+```yaml
+type: notify.discord
+with:
+  webhookUrl: "{{ secrets.DISCORD_WEBHOOK }}"
+  content: "Deploy finished ✅"
+  embeds: []   # optional embed objects for rich formatting
+```
+**Result:** `{ status, output: <raw response body> }`
+
+---
+
+### `db.sqlite`
+Runs a single SQL statement against a local SQLite file (or `:memory:`) — no external database required.
+
+```yaml
+type: db.sqlite
+with:
+  path: "data/app.db"
+  query: "INSERT INTO events (type, message) VALUES (?, ?)"
+  params: ["deploy", "{{ trigger.body.message }}"]
+```
+**Result:** `{ output: <rows> }` for `SELECT`; `{ output: { changes, lastInsertRowid } }` for `INSERT`/`UPDATE`/`DELETE`/DDL. See [docs/connectors.md](docs/connectors.md#dbsqlite) for path rules and safety notes.
 
 ---
 
@@ -405,7 +449,14 @@ agent-autonode-cli/
 │   ├── quickstart.md
 │   ├── workflow-syntax.md
 │   ├── connectors.md
-│   └── agent-step.md
+│   ├── agent-step.md
+│   ├── configuration.md       # autonode.config.json
+│   ├── plugins.md             # custom connector plugins
+│   ├── parallel.md            # parallel step groups
+│   ├── foreach.md             # forEach loops
+│   ├── loops.md               # while / until loops
+│   ├── v0.3-scope.md          # v0.3 milestone plan (complete)
+│   └── v0.4-scope.md          # v0.4 milestone plan (in progress)
 ├── Dockerfile
 ├── docker-compose.yml
 └── package.json               # pnpm workspace root
@@ -415,7 +466,7 @@ agent-autonode-cli/
 
 ## Roadmap
 
-### ✅ v0.1 — MVP (current)
+### ✅ v0.1 — MVP
 
 - [x] Monorepo with pnpm workspaces
 - [x] YAML workflow engine with `{{ }}` interpolation
@@ -428,7 +479,7 @@ agent-autonode-cli/
 - [x] Docker + GitHub Actions CI
 - [x] 6 example workflows
 
-### ✅ v0.2 — Quality & Security (current)
+### ✅ v0.2 — Quality & Security
 
 - [x] Unit tests for engine components (interpolation, executor, parser, validator)
 - [x] Unit tests for connectors (condition, log, transform.json, http.request, file.read, file.write)
@@ -450,20 +501,20 @@ agent-autonode-cli/
 
 v0.3 is complete. See [`docs/v0.3-scope.md`](docs/v0.3-scope.md) for the scope and plan.
 
-### 🌐 v0.4 — Integrations & UX
+### 🌐 v0.4 — Integrations & UX (current)
 
 - [x] `forEach` loops — run a sub-pipeline per item of a runtime array, with bounded concurrency ([docs](docs/foreach.md))
 - [x] Slack / Discord notification connectors ([docs](docs/connectors.md#notifyslack)) — email deferred (needs an SMTP/provider decision)
 - [x] `db.sqlite` — query a local SQLite file, no new dependency ([docs](docs/connectors.md#dbsqlite))
 - [x] `while` / `until` loops — poll or retry a sub-pipeline until a condition holds, with a required `maxIterations` cap ([docs](docs/loops.md))
-- [ ] Networked database connectors: PostgreSQL, MySQL, MongoDB
-- [ ] Cloud provider steps: AWS S3, GCP Storage, Azure Blob
-- [ ] `needs:` DAG execution
-- [ ] Web UI for workflow management and live run monitoring
-- [ ] Workflow visualisation (DAG view)
-- [ ] OpenTelemetry tracing and performance metrics
+- [ ] Networked database connectors: PostgreSQL, MySQL, MongoDB — **on hold**, pending real-world usage feedback on the features shipped so far
+- [ ] Cloud provider steps: AWS S3, GCP Storage, Azure Blob — **on hold**, same reason
+- [ ] `needs:` DAG execution — deferred to its own scoping doc (large, architecture-invasive)
+- [ ] Web UI for workflow management and live run monitoring — deferred to its own architecture doc
+- [ ] Workflow visualisation (DAG view) — deferred, depends on `needs:` design
+- [ ] OpenTelemetry tracing and performance metrics — deferred
 
-See [`docs/v0.4-scope.md`](docs/v0.4-scope.md) for the full v0.4 scope and plan.
+4 of 8 items shipped. See [`docs/v0.4-scope.md`](docs/v0.4-scope.md) for the full v0.4 scope, plan, and status notes.
 
 ### 🏢 v1.0 — Production-Ready
 
