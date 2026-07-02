@@ -57,10 +57,19 @@ A `StepDefinition` sets **exactly one** of `type` (a connector), `parallel`
 (concurrent children, isolated from each other), `forEach` (dynamic fan-out
 over a runtime array, bounded concurrency), or `loop` (`while`/`until`,
 sequential, each iteration sees prior iterations' results). All four route
-through the recursive `runStep()`. Sub-steps of `parallel`/`forEach`/`loop`
-run without the outer `ExecutionHooks` and are **not** individually persisted
-to storage — only the parent step's own id appears in the outer context and
-step records. See `docs/parallel.md`, `docs/foreach.md`, `docs/loops.md`.
+through the recursive `runStep()`. **These three don't persist sub-steps the
+same way — don't assume one behaves like the other:**
+
+- **`parallel`**: children run *with* the outer `ExecutionHooks` (`runStep(child,
+  context, connectors, hooks)`), so each child *is* individually persisted as
+  its own step record, and each child's result is merged into the outer
+  context under **its own id** — the group's own id never appears in the
+  result. See `docs/parallel.md`.
+- **`forEach`/`loop`**: children run *without* hooks (`runStep(child,
+  itemContext, connectors)` — no 4th arg), so sub-steps are **not**
+  individually persisted and their ids don't leak into the outer context.
+  Only the parent step's own id appears, holding an array of per-iteration
+  result maps. See `docs/foreach.md`, `docs/loops.md`.
 
 ### Security conventions (follow these for any new connector)
 
