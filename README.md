@@ -59,7 +59,7 @@
 
 | Category | Highlights |
 |---|---|
-| **Workflow Engine** | YAML parsing, `{{ }}` template interpolation, sequential + [parallel](docs/parallel.md) execution, [`forEach`](docs/foreach.md) loops, per-step retry, timeout & `condition` |
+| **Workflow Engine** | YAML parsing, `{{ }}` template interpolation, sequential + [parallel](docs/parallel.md) execution, [`forEach`](docs/foreach.md) and [`while`/`until`](docs/loops.md) loops, per-step retry, timeout & `condition` |
 | **Triggers** | `schedule.trigger` (cron), `webhook.trigger` (HTTP endpoint), manual `run` |
 | **Connectors (10)** | `http.request`, `log`, `condition`, `transform.json`, `agent.prompt`, `file.read`, `file.write`, `notify.slack`, `notify.discord`, `db.sqlite` |
 | **LLM / AI** | OpenAI-compatible API, text & JSON output modes, AI workflow generation from natural language |
@@ -354,6 +354,7 @@ Ready-to-use examples are included in the `examples/` directory:
 | `morning-briefing.yaml` | Cron (8 AM, Mon–Fri) | Gather sources **in parallel** → JSONPath → AI brief → post to chat |
 | `batch-enrichment.yaml` | Manual | Fetch a list → enrich each item via **`forEach`** (bounded concurrency) → summarise |
 | `event-logger.yaml` | Webhook | Record events to a local **`db.sqlite`** database and read back a running count |
+| `poll-job-status.yaml` | Manual | Poll a job endpoint with an **`until`** loop, then notify Slack once ready |
 | `webhook-feedback.yaml` | Webhook | Classify incoming customer feedback with LLM |
 | `github-issue-triage.yaml` | Webhook | Auto-label and prioritise GitHub issues |
 | `local-markdown-summarizer.yaml` | Manual | Read a Markdown file → summarise with AI → write output |
@@ -454,9 +455,9 @@ v0.3 is complete. See [`docs/v0.3-scope.md`](docs/v0.3-scope.md) for the scope a
 - [x] `forEach` loops — run a sub-pipeline per item of a runtime array, with bounded concurrency ([docs](docs/foreach.md))
 - [x] Slack / Discord notification connectors ([docs](docs/connectors.md#notifyslack)) — email deferred (needs an SMTP/provider decision)
 - [x] `db.sqlite` — query a local SQLite file, no new dependency ([docs](docs/connectors.md#dbsqlite))
+- [x] `while` / `until` loops — poll or retry a sub-pipeline until a condition holds, with a required `maxIterations` cap ([docs](docs/loops.md))
 - [ ] Networked database connectors: PostgreSQL, MySQL, MongoDB
 - [ ] Cloud provider steps: AWS S3, GCP Storage, Azure Blob
-- [ ] `while` / `until` loops
 - [ ] `needs:` DAG execution
 - [ ] Web UI for workflow management and live run monitoring
 - [ ] Workflow visualisation (DAG view)

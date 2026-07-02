@@ -34,18 +34,31 @@ export interface ForEachConfig {
   steps: StepDefinition[];
 }
 
+export interface LoopConfig {
+  /** Pre-test condition: checked before each iteration; loop stops once false. Exactly one of while/until. */
+  while?: string;
+  /** Post-test condition: checked after each iteration; loop stops once true. Exactly one of while/until. */
+  until?: string;
+  /** Required hard cap on iterations — an unbounded loop is a foot-gun. */
+  maxIterations: number;
+  /** Sub-pipeline run each iteration, seeing prior iterations' outputs. */
+  steps: StepDefinition[];
+}
+
 export interface StepDefinition {
   id: string;
-  /** Connector type for a normal step. Omitted for a parallel group / forEach. */
+  /** Connector type for a normal step. Omitted for a parallel group / forEach / loop. */
   type?: string;
   with?: Record<string, unknown>;
   retry?: RetryConfig;
   timeout?: number;
   condition?: string;
-  /** Child steps to run concurrently. A step sets exactly one of type/parallel/forEach. */
+  /** Child steps to run concurrently. A step sets exactly one of type/parallel/forEach/loop. */
   parallel?: StepDefinition[];
   /** Run a sub-pipeline once per item of a runtime array. */
   forEach?: ForEachConfig;
+  /** Run a sub-pipeline repeatedly while/until a condition holds. */
+  loop?: LoopConfig;
 }
 
 export interface WorkflowDefinition {

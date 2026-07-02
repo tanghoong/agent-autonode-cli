@@ -162,4 +162,94 @@ describe('validateWorkflow', () => {
       })
     ).toThrow(ValidationError);
   });
+
+  it('accepts an until loop step', () => {
+    const wf = {
+      name: 'loop-wf',
+      steps: [
+        {
+          id: 'poll',
+          loop: {
+            until: '{{ steps.check.output.ready }} == true',
+            maxIterations: 10,
+            steps: [{ id: 'check', type: 'http.request', with: { url: 'https://x' } }],
+          },
+        },
+      ],
+    };
+    const result = validateWorkflow(wf);
+    expect(result.steps[0].loop?.until).toBe('{{ steps.check.output.ready }} == true');
+    expect(result.steps[0].loop?.maxIterations).toBe(10);
+  });
+
+  it('accepts a while loop step', () => {
+    const wf = {
+      name: 'loop-wf',
+      steps: [
+        { id: 'w', loop: { while: 'true', maxIterations: 5, steps: [{ id: 'd', type: 'log' }] } },
+      ],
+    };
+    expect(validateWorkflow(wf).steps[0].loop?.while).toBe('true');
+  });
+
+  it('rejects a loop missing maxIterations', () => {
+    expect(() =>
+      validateWorkflow({
+        name: 'bad',
+        steps: [{ id: 'poll', loop: { until: 'true', steps: [{ id: 'd', type: 'log' }] } }],
+      })
+    ).toThrow(ValidationError);
+  });
+
+  it('rejects a loop with both while and until', () => {
+    expect(() =>
+      validateWorkflow({
+        name: 'bad',
+        steps: [
+          {
+            id: 'poll',
+            loop: { while: 'true', until: 'true', maxIterations: 5, steps: [{ id: 'd', type: 'log' }] },
+          },
+        ],
+      })
+    ).toThrow(ValidationError);
+  });
+
+  it('rejects a loop with neither while nor until', () => {
+    expect(() =>
+      validateWorkflow({
+        name: 'bad',
+        steps: [{ id: 'poll', loop: { maxIterations: 5, steps: [{ id: 'd', type: 'log' }] } }],
+      })
+    ).toThrow(ValidationError);
+  });
+
+  it('rejects a loop with no sub-steps', () => {
+    expect(() =>
+      validateWorkflow({
+        name: 'bad',
+        steps: [{ id: 'poll', loop: { until: 'true', maxIterations: 5, steps: [] } }],
+      })
+    ).toThrow(ValidationError);
+  });
+
+  it('rejects a loop with a non-positive maxIterations', () => {
+    expect(() =>
+      validateWorkflow({
+        name: 'bad',
+        steps: [{ id: 'poll', loop: { until: 'true', maxIterations: 0, steps: [{ id: 'd', type: 'log' }] } }],
+      })
+    ).toThrow(ValidationError);
+  });
+
+  it('rejects a step with both type and loop', () => {
+    expect(() =>
+      validateWorkflow({
+        name: 'bad',
+        steps: [
+          { id: 'x', type: 'log', loop: { until: 'true', maxIterations: 5, steps: [{ id: 'd', type: 'log' }] } },
+        ],
+      })
+    ).toThrow(ValidationError);
+  });
 });

@@ -1,0 +1,27 @@
+# Poll a job status endpoint until it reports ready, then notify.
+#
+# Demonstrates: an `until` loop (post-test — always tries at least once, stops
+# once the condition becomes true), per-iteration state carried forward via
+# `{{ steps.check.body }}`, and the notify.slack connector.
+#
+# Secrets used (set with `autonode secrets set <KEY> <value>`):
+#   SLACK_WEBHOOK — an incoming-webhook URL to post the completion message to
+name: poll-job-status
+
+steps:
+  - id: poll
+    loop:
+      until: "{{ steps.check.body.ready }} == true"
+      maxIterations: 30
+      steps:
+        - id: check
+          type: http.request
+          timeout: 5000
+          with:
+            url: "https://api.example.com/jobs/{{ trigger.body.jobId }}/status"
+
+  - id: notify
+    type: notify.slack
+    with:
+      webhookUrl: "{{ secrets.SLACK_WEBHOOK }}"
+      text: "Job {{ trigger.body.jobId }} ready after {{ steps.poll.output.length }} check(s) ✅"

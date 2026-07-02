@@ -2,6 +2,7 @@ import { WorkflowDefinition, WorkflowContext, StepResult, StepDefinition, logger
 import { interpolateObject, interpolate } from './interpolation';
 import { addStepResult } from './context';
 import { ExecutionError, TimeoutError, ConnectorNotFoundError } from './errors';
+import { evaluateBooleanExpression } from './condition-eval';
 
 export type ConnectorFn = (config: Record<string, unknown>, context: WorkflowContext) => Promise<StepResult>;
 export type ConnectorRegistry = Map<string, ConnectorFn>;
@@ -129,10 +130,17 @@ async function runStep(
     return runForEach(step, context, connectors, hooks);
   }
 
+  // while/until loop: run the sub-pipeline repeatedly, sequentially, with each
+  // iteration seeing the previous iteration's outputs — unlike parallel/forEach,
+  // where sibling/item runs are isolated from each other.
+  if (step.loop) {
+    return runLoop(step, context, connectors, hooks);
+  }
+
   const type = step.type;
   if (!type) {
     throw new ExecutionError(
-      `Step '${step.id}' has none of 'type', 'parallel', or 'forEach'`,
+      `Step '${step.id}' has none of 'type', 'parallel', 'forEach', or 'loop'`,
       step.id
     );
   }
@@ -263,5 +271,88 @@ async function runForEach(
   }
 
   logger.success(`forEach '${step.id}' completed`);
+  return { [step.id]: result };
+}
+
+/**
+ * Executes a `while`/`until` loop step.
+ *
+ * `while` is a pre-test: checked before each iteration (using the context as
+ * of the end of the previous iteration), so the loop may run zero times.
+ * `until` is a post-test: each iteration always runs at least once, and the
+ * condition is checked after — the loop stops once it becomes true.
+ *
+ * Unlike `parallel`/`forEach`, iterations are sequential and each one sees the
+ * accumulated step results of every prior iteration (that's the point of a
+ * loop — e.g. polling a job until `steps.check.output.ready` flips to true).
+ * `maxIterations` is a required hard cap: if a `while` loop's condition never
+ * goes false, or an `until` loop's condition never goes true, within that
+ * many iterations, the loop throws rather than looping forever or silently
+ * giving up.
+ */
+async function runLoop(
+  step: StepDefinition,
+  context: WorkflowContext,
+  connectors: ConnectorRegistry,
+  hooks?: ExecutionHooks
+): Promise<Record<string, StepResult>> {
+  const loop = step.loop!;
+  const isWhile = loop.while !== undefined;
+  const expression = (isWhile ? loop.while : loop.until)!;
+  const kind = isWhile ? 'while' : 'until';
+
+  logger.info(`Executing ${kind} loop '${step.id}' (max ${loop.maxIterations} iteration(s))`);
+
+  if (hooks?.onStepStart) {
+    await hooks.onStepStart(step.id, kind, { maxIterations: loop.maxIterations });
+  }
+
+  const iterations: Record<string, StepResult>[] = [];
+  let iterationContext = context;
+
+  try {
+    for (;;) {
+      if (isWhile) {
+        const shouldRun = evaluateBooleanExpression(interpolate(expression, iterationContext));
+        if (!shouldRun) break;
+      }
+
+      if (iterations.length >= loop.maxIterations) {
+        throw new ExecutionError(
+          `${kind} loop '${step.id}' did not converge within maxIterations (${loop.maxIterations})`,
+          step.id
+        );
+      }
+
+      const iterationResults: Record<string, StepResult> = {};
+      for (const child of loop.steps) {
+        const produced = await runStep(child, iterationContext, connectors);
+        for (const [id, res] of Object.entries(produced)) {
+          iterationResults[id] = res;
+          iterationContext = addStepResult(iterationContext, id, res);
+        }
+      }
+      iterations.push(iterationResults);
+
+      if (!isWhile) {
+        const shouldStop = evaluateBooleanExpression(interpolate(expression, iterationContext));
+        if (shouldStop) break;
+      }
+    }
+  } catch (err) {
+    const error = err as Error;
+    if (hooks?.onStepError) {
+      await hooks.onStepError(step.id, error);
+    }
+    throw new ExecutionError(`${kind} loop '${step.id}' failed: ${error.message}`, step.id);
+  }
+
+  const result: StepResult = { output: iterations };
+
+  if (hooks?.onStepComplete) {
+    await hooks.onStepComplete(step.id, result);
+  }
+
+  logger.success(`${kind} loop '${step.id}' completed after ${iterations.length} iteration(s)`);
   return { [step.id]: result };
 }
