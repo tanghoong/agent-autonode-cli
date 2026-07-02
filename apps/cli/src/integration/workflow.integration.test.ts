@@ -345,6 +345,47 @@ steps:
     storage.close();
   });
 
+  it('runs an until loop end-to-end, polling a real db.sqlite table to convergence', async () => {
+    const yaml = `
+name: poll-until-ready
+steps:
+  - id: ensure_table
+    type: db.sqlite
+    with:
+      path: poll.db
+      query: "CREATE TABLE IF NOT EXISTS polls (n INTEGER)"
+  - id: poll
+    loop:
+      until: "{{ steps.rows.output.length }} >= 3"
+      maxIterations: 10
+      steps:
+        - id: bump
+          type: db.sqlite
+          with:
+            path: poll.db
+            query: "INSERT INTO polls DEFAULT VALUES"
+        - id: rows
+          type: db.sqlite
+          with:
+            path: poll.db
+            query: "SELECT * FROM polls"
+`;
+    const { context, runId, storage } = await runWorkflow(yaml);
+
+    // The loop ran exactly 3 times — one row inserted per iteration until the
+    // table held 3 rows, which is exactly when `until` became true.
+    const out = context.steps.poll.output as Array<Record<string, { output: unknown }>>;
+    expect(out).toHaveLength(3);
+    expect((out[2].rows.output as unknown[]).length).toBe(3);
+
+    const run = storage.getRun(runId);
+    expect(run?.status).toBe('success');
+    // The loop is recorded as a single step (its bump/rows sub-steps are not).
+    const stepIds = storage.listStepRuns(runId).map(s => s.stepId).sort();
+    expect(stepIds).toEqual(['ensure_table', 'poll']);
+    storage.close();
+  });
+
   it('rejects an invalid workflow before any run is created', () => {
     // Missing required `steps` array — caught at the validate stage.
     expect(() => validateWorkflow(parseWorkflowYaml('name: no-steps'))).toThrow(/validation failed/i);

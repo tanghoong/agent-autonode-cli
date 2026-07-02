@@ -27,6 +27,12 @@ type StepDefinitionInput = {
     concurrency?: number;
     steps: StepDefinitionInput[];
   };
+  loop?: {
+    while?: string;
+    until?: string;
+    maxIterations: number;
+    steps: StepDefinitionInput[];
+  };
 };
 
 const StepDefinitionSchema: z.ZodType<StepDefinitionInput> = z.lazy(() =>
@@ -57,11 +63,25 @@ const StepDefinitionSchema: z.ZodType<StepDefinitionInput> = z.lazy(() =>
           steps: z.array(StepDefinitionSchema).min(1),
         })
         .optional(),
+      // A loop runs its sub-pipeline repeatedly while/until a condition holds.
+      loop: z
+        .object({
+          while: z.string().optional(),
+          until: z.string().optional(),
+          // Required — an engine that can silently loop forever is a foot-gun.
+          maxIterations: z.number().int().positive(),
+          steps: z.array(StepDefinitionSchema).min(1),
+        })
+        .refine(loop => (loop.while === undefined) !== (loop.until === undefined), {
+          message: "a loop must set exactly one of 'while' or 'until'",
+        })
+        .optional(),
     })
     .refine(
       step =>
-        [step.type, step.parallel, step.forEach].filter(value => value !== undefined).length === 1,
-      { message: "a step must set exactly one of 'type', 'parallel', or 'forEach'" }
+        [step.type, step.parallel, step.forEach, step.loop].filter(value => value !== undefined)
+          .length === 1,
+      { message: "a step must set exactly one of 'type', 'parallel', 'forEach', or 'loop'" }
     )
 );
 

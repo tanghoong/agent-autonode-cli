@@ -435,4 +435,241 @@ describe('executeWorkflow', () => {
       await expect(executeWorkflow(workflow, ctx, connectors)).rejects.toThrow(/item 2 boom/);
     });
   });
+
+  describe('while/until loops', () => {
+    it('until: runs at least once and stops once the post-check condition becomes true', async () => {
+      const ctx = createInitialContext();
+      let calls = 0;
+      const connectors = new Map();
+      connectors.set('check', async () => {
+        calls++;
+        return { output: { ready: calls >= 3 } };
+      });
+
+      const workflow: WorkflowDefinition = {
+        name: 'poll',
+        steps: [
+          {
+            id: 'poll',
+            loop: {
+              until: '{{ steps.check.output.ready }} == true',
+              maxIterations: 10,
+              steps: [{ id: 'check', type: 'check' }],
+            },
+          },
+        ],
+      };
+
+      const result = await executeWorkflow(workflow, ctx, connectors);
+      expect(calls).toBe(3);
+      const out = result.steps['poll'].output as Array<Record<string, { output: unknown }>>;
+      expect(out).toHaveLength(3);
+      expect(out[2].check.output).toEqual({ ready: true });
+    });
+
+    it('while: pre-checks and can run zero iterations', async () => {
+      const ctx = createInitialContext();
+      const fn = vi.fn().mockResolvedValue({ output: 'ran' });
+      const connectors = new Map();
+      connectors.set('work', fn);
+
+      const workflow: WorkflowDefinition = {
+        name: 'while-zero',
+        steps: [
+          {
+            id: 'w',
+            loop: { while: 'false', maxIterations: 5, steps: [{ id: 'do', type: 'work' }] },
+          },
+        ],
+      };
+
+      const result = await executeWorkflow(workflow, ctx, connectors);
+      expect(fn).not.toHaveBeenCalled();
+      expect(result.steps['w'].output).toEqual([]);
+    });
+
+    it('while: runs until the pre-check condition goes false', async () => {
+      const ctx = createInitialContext();
+      let count = 0;
+      const connectors = new Map();
+      connectors.set('inc', async () => {
+        count++;
+        return { output: count };
+      });
+
+      const workflow: WorkflowDefinition = {
+        name: 'while-count',
+        steps: [
+          {
+            id: 'w',
+            loop: {
+              while: '{{ steps.inc.output }} < 3',
+              maxIterations: 10,
+              steps: [{ id: 'inc', type: 'inc' }],
+            },
+          },
+        ],
+      };
+
+      const result = await executeWorkflow(workflow, ctx, connectors);
+      // Before iteration 1, steps.inc.output is undefined -> interpolates to ''
+      // -> Number('') is 0 for the numeric comparison -> "0 < 3" is true, so the
+      // loop runs. It stops as soon as the accumulated output reaches 3.
+      expect(count).toBe(3);
+      const out = result.steps['w'].output as Array<Record<string, { output: unknown }>>;
+      expect(out.map(o => o.inc.output)).toEqual([1, 2, 3]);
+    });
+
+    it('later iterations see earlier iterations accumulated step results', async () => {
+      const ctx = createInitialContext();
+      const seenTotals: number[] = [];
+      const connectors = new Map();
+      connectors.set('add', async (config: Record<string, unknown>) => {
+        const prevTotal = Number(config.prevTotal) || 0;
+        return { output: prevTotal + 1 };
+      });
+      connectors.set('observe', async (config: Record<string, unknown>) => {
+        seenTotals.push(Number(config.total));
+        return { output: config.total };
+      });
+
+      const workflow: WorkflowDefinition = {
+        name: 'accumulate',
+        steps: [
+          {
+            id: 'loop',
+            loop: {
+              until: '{{ steps.add.output }} >= 3',
+              maxIterations: 10,
+              steps: [
+                { id: 'add', type: 'add', with: { prevTotal: '{{ steps.add.output }}' } },
+                { id: 'observe', type: 'observe', with: { total: '{{ steps.add.output }}' } },
+              ],
+            },
+          },
+        ],
+      };
+
+      await executeWorkflow(workflow, ctx, connectors);
+      // each iteration's `observe` step sees that same iteration's `add` output,
+      // and each iteration's `add` sees the PRIOR iteration's total (1, 2, 3).
+      expect(seenTotals).toEqual([1, 2, 3]);
+    });
+
+    it('until: throws when maxIterations is exhausted without the condition becoming true', async () => {
+      const ctx = createInitialContext();
+      const connectors = new Map();
+      connectors.set('check', async () => ({ output: { ready: false } }));
+
+      const workflow: WorkflowDefinition = {
+        name: 'never-ready',
+        steps: [
+          {
+            id: 'poll',
+            loop: {
+              until: '{{ steps.check.output.ready }} == true',
+              maxIterations: 3,
+              steps: [{ id: 'check', type: 'check' }],
+            },
+          },
+        ],
+      };
+
+      await expect(executeWorkflow(workflow, ctx, connectors)).rejects.toThrow(/did not converge/);
+    });
+
+    it('while: throws when maxIterations is exhausted while the condition stays true', async () => {
+      const ctx = createInitialContext();
+      const connectors = new Map();
+      connectors.set('work', async () => ({ output: 'ran' }));
+
+      const workflow: WorkflowDefinition = {
+        name: 'forever',
+        steps: [
+          { id: 'w', loop: { while: 'true', maxIterations: 3, steps: [{ id: 'do', type: 'work' }] } },
+        ],
+      };
+
+      await expect(executeWorkflow(workflow, ctx, connectors)).rejects.toThrow(/did not converge/);
+    });
+
+    it('does not expose sub-step results on the outer context — only the loop id', async () => {
+      const ctx = createInitialContext();
+      const connectors = new Map();
+      connectors.set('check', async () => ({ output: { ready: true } }));
+
+      const workflow: WorkflowDefinition = {
+        name: 'isolation',
+        steps: [
+          {
+            id: 'poll',
+            loop: {
+              until: '{{ steps.check.output.ready }} == true',
+              maxIterations: 5,
+              steps: [{ id: 'check', type: 'check' }],
+            },
+          },
+        ],
+      };
+
+      const result = await executeWorkflow(workflow, ctx, connectors);
+      expect(result.steps['poll']).toBeDefined();
+      expect(result.steps['check']).toBeUndefined();
+    });
+
+    it('runs iterations sequentially, not concurrently', async () => {
+      const ctx = createInitialContext();
+      let active = 0;
+      let maxActive = 0;
+      let count = 0;
+      const connectors = new Map();
+      connectors.set('slow', async () => {
+        active++;
+        maxActive = Math.max(maxActive, active);
+        await new Promise(r => setTimeout(r, 5));
+        active--;
+        count++;
+        return { output: count };
+      });
+
+      const workflow: WorkflowDefinition = {
+        name: 'sequential',
+        steps: [
+          {
+            id: 'poll',
+            loop: {
+              until: '{{ steps.slow.output }} >= 3',
+              maxIterations: 10,
+              steps: [{ id: 'slow', type: 'slow' }],
+            },
+          },
+        ],
+      };
+
+      await executeWorkflow(workflow, ctx, connectors);
+      expect(maxActive).toBe(1);
+    });
+
+    it('skips the whole loop when the step-level condition is false', async () => {
+      const ctx = createInitialContext();
+      const fn = vi.fn().mockResolvedValue({ output: 'ran' });
+      const connectors = new Map();
+      connectors.set('work', fn);
+
+      const workflow: WorkflowDefinition = {
+        name: 'skip-loop',
+        steps: [
+          {
+            id: 'poll',
+            condition: 'false',
+            loop: { until: 'true', maxIterations: 5, steps: [{ id: 'do', type: 'work' }] },
+          },
+        ],
+      };
+
+      const result = await executeWorkflow(workflow, ctx, connectors);
+      expect(fn).not.toHaveBeenCalled();
+      expect(result.steps['poll']).toBeUndefined();
+    });
+  });
 });
